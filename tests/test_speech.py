@@ -10,7 +10,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import queue  # noqa: E402
 import threading  # noqa: E402
 
-from speech import BLOCK, QUIT_WORD, KeywordListener, VoiceDetector, amplify, find_keyword  # noqa: E402
+import io  # noqa: E402
+from contextlib import redirect_stdout  # noqa: E402
+
+from speech import (BLOCK, QUIT_WORD, SAMPLE_RATE, KeywordListener, VoiceDetector,  # noqa: E402
+                    amplify, find_keyword, speech_level)
 
 WORDS = ["확인", "버블", "거품"]
 
@@ -74,6 +78,45 @@ class VoiceDetectorTest(unittest.TestCase):
         """마이크가 켜지자마자 말해도 소음 기준이 올라가 버리지 않아서 다음 말은 잡는다."""
         sound = blocks(3000, 8) + blocks(100, 10) + blocks(3000, 6) + blocks(100, 10)
         self.assertEqual(len(run(VoiceDetector(), sound)), 1)
+
+
+def tone(freq, level, count):
+    """freq Hz 사인파 소리 블록 count 개"""
+    t = np.arange(BLOCK) / SAMPLE_RATE
+    wave = (np.sin(2 * np.pi * freq * t) * level * np.sqrt(2)).astype(np.int16)
+    return [wave.copy() for _ in range(count)]
+
+
+class NotSpeechTest(unittest.TestCase):
+    def test_level_counts_only_the_speech_band(self):
+        self.assertAlmostEqual(speech_level(tone(1000, 3000, 1)[0]), 3000, delta=60)
+        self.assertLess(speech_level(tone(60, 3000, 1)[0]), 100)      # 웅 하는 팬·전기 소리
+        self.assertLess(speech_level(tone(6000, 3000, 1)[0]), 100)    # 쉭 하는 잡음
+
+    def test_loud_hum_or_hiss_is_not_speech(self):
+        for freq in (60, 6000):
+            sound = tone(freq, 30, 10) + tone(freq, 3000, 8) + tone(freq, 30, 10)
+            self.assertEqual(run(VoiceDetector(), sound), [], freq)
+
+    def test_voice_pitch_is_still_speech(self):
+        sound = tone(1000, 30, 10) + tone(1000, 3000, 8) + tone(1000, 30, 10)
+        self.assertEqual(len(run(VoiceDetector(), sound)), 1)
+
+    def test_very_short_sound_is_ignored(self):
+        sound = blocks(100, 10) + blocks(3000, 2) + blocks(100, 10)   # 0.2초 (책상 탁)
+        self.assertEqual(run(VoiceDetector(), sound), [])
+
+
+class NotUnderstoodLogTest(unittest.TestCase):
+    def test_reported_once_with_a_count(self):
+        listener = KeywordListener([], queue.Queue(), threading.Event())
+        out = io.StringIO()
+        with redirect_stdout(out):
+            for _ in range(5):
+                listener._recognize(FakeRecognizer(""), FakeSR, b"")
+        lines = [line for line in out.getvalue().splitlines() if "건너뛰었어요" in line]
+        self.assertEqual(lines, ["[음성] 말이 아니거나 알아듣지 못한 소리 1번을 건너뛰었어요."])
+        self.assertEqual(listener.unheard, 4)
 
 
 class SensitivityTest(unittest.TestCase):
