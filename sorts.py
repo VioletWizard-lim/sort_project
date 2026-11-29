@@ -34,6 +34,7 @@ class SortMethod:
     lcd_name: str      # LCD에 보여줄 영어 이름 (LCD는 한글을 못 쓴다)
     words: tuple       # 말로 고를 때 알아들을 말
     make_steps: object  # 카드 리스트 -> Step 리스트
+    rule: str = ""      # 같은 단계에서 두 번 이상 틀렸을 때 보여 줄 규칙 (정답은 알려 주지 않는다)
 
 
 def apply(cards, step):
@@ -103,7 +104,10 @@ def insertion_sort(cards):
 
 
 SORTS = {
-    "bubble": SortMethod("버블 정렬", "Bubble", ("버블", "거품", "bubble"), bubble_sort),
-    "selection": SortMethod("선택 정렬", "Select", ("선택", "selection"), selection_sort),
-    "insertion": SortMethod("삽입 정렬", "Insert", ("삽입", "insertion"), insertion_sort),
+    "bubble": SortMethod("버블 정렬", "Bubble", ("버블", "거품", "bubble"), bubble_sort,
+                         rule="왼쪽 카드가 오른쪽 카드보다 크면 두 카드를 바꿔요"),
+    "selection": SortMethod("선택 정렬", "Select", ("선택", "selection"), selection_sort,
+                            rule="남은 카드 중 가장 작은 카드를 찾아 이 자리로 가져와요"),
+    "insertion": SortMethod("삽입 정렬", "Insert", ("삽입", "insertion"), insertion_sort,
+                            rule="이 카드를 빼서, 자기보다 큰 카드들 바로 앞에 끼워 넣어요"),
 }

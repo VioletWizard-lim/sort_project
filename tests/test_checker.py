@@ -227,6 +227,55 @@ class InsertionSortTest(unittest.TestCase):
             self.assertTrue(all(len(line) <= 16 for line in step.lcd))
 
 
+class HintTest(unittest.TestCase):
+    RULE = "왼쪽 카드가 오른쪽 카드보다 크면 두 카드를 바꿔요"
+
+    def hints_shown(self, checker):
+        return [m for m in checker.view.messages if "힌트:" in m]
+
+    def test_no_hint_on_the_first_mistake(self):
+        checker = make_checker([3, 1, 2])
+        checker.check([3, 1, 2])
+        self.assertEqual(self.hints_shown(checker), [])
+
+    def test_rule_shown_from_the_second_mistake_on_the_same_step(self):
+        checker = make_checker([3, 1, 2])
+        checker.check([3, 1, 2])
+        checker.check([3, 1, 2])
+        self.assertEqual(self.hints_shown(checker), ["다시 생각해 보세요\n힌트: " + self.RULE])
+
+    def test_hint_never_names_the_cards(self):
+        checker = make_checker([3, 1, 2], "selection")
+        for _ in range(3):
+            checker.check([3, 1, 2])
+        for hint in self.hints_shown(checker):
+            self.assertNotIn("1", hint.split("힌트:")[1])
+
+    def test_hint_added_below_the_put_back_order(self):
+        checker = make_checker([3, 1, 2])
+        checker.check([2, 3, 1])
+        checker.check([2, 1, 3])
+        self.assertEqual(self.hints_shown(checker)[-1],
+                         "카드를 원래대로 돌려놓고 다시 해 보세요\n3   1   2\n힌트: " + self.RULE)
+
+    def test_count_starts_over_on_the_next_step(self):
+        checker = make_checker([3, 1, 2])
+        checker.check([3, 1, 2])
+        checker.check([1, 3, 2])     # 정답, 다음 단계
+        checker.check([1, 3, 2])     # 다음 단계에서 처음 틀림
+        self.assertEqual(self.hints_shown(checker), [])
+
+    def test_hints_can_be_turned_off(self):
+        checker = SortChecker(FakeView(), FakeBoard(), queue.Queue(), threading.Event(),
+                              SORTS, sort="bubble", num_cards=3, hints=False)
+        checker._sleep = lambda secs: None
+        checker.start([3, 1, 2])
+        for _ in range(3):
+            checker.check([3, 1, 2])
+        self.assertEqual(self.hints_shown(checker), [])
+        self.assertEqual(checker.wrongs, 3)
+
+
 class RestartTest(unittest.TestCase):
     def make(self, sort=None):
         checker = SortChecker(FakeView(), FakeBoard(), queue.Queue(), threading.Event(), SORTS, sort=sort)

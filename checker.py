@@ -10,6 +10,7 @@ import re
 from sorts import apply
 
 NUM_CARDS = 8
+HINT_AFTER = 2  # 같은 단계에서 이만큼 틀리면 정렬 규칙을 힌트로 보여 준다
 CONFIRM_WORD = "확인"
 RESTART_WORD = "다시"
 
@@ -41,7 +42,7 @@ def parse_card(text):
 
 
 class SortChecker:
-    def __init__(self, view, board, triggers, stop_event, sorts, sort=None, num_cards=NUM_CARDS):
+    def __init__(self, view, board, triggers, stop_event, sorts, sort=None, num_cards=NUM_CARDS, hints=True):
         self.view = view            # 카메라 창 (say, read_text)
         self.board = board          # 아두이노 (rgb, lcd)
         self.triggers = triggers    # ("key", 글자) / ("word", 알아들은 말) 이 들어오는 큐
@@ -50,12 +51,14 @@ class SortChecker:
         self.preset = sorts[sort] if sort else None  # --sort 로 미리 정한 정렬 (다시 할 때도 그대로)
         self.method = self.preset    # 고른 정렬 방법
         self.num_cards = num_cards
+        self.hints = hints          # 평가할 때는 꺼서 힌트를 보여 주지 않는다
 
         self.card_list = []   # 카드목록: 처음 등록한 카드들
         self.prev = []        # 이전 배열: 마지막으로 맞다고 확인된 배열
         self.steps = []       # 학생이 따라야 할 단계들
         self.index = 0        # 지금 단계 번호 (= 비교횟수)
         self.wrongs = 0       # 오답횟수
+        self.step_wrongs = 0  # 지금 단계에서 틀린 횟수 (힌트용)
         self.done = False     # 완료
 
     @property
@@ -158,6 +161,7 @@ class SortChecker:
         self.steps = self.method.make_steps(cards)
         self.index = 0
         self.wrongs = 0
+        self.step_wrongs = 0
         self.done = False
         if self.steps:
             self.show_guide()
@@ -178,12 +182,19 @@ class SortChecker:
     def handle_wrong(self, moved=False):
         """오답처리. moved: 카드를 잘못 옮겨서 배열이 바뀐 경우"""
         self.wrongs += 1
+        self.step_wrongs += 1
+        # 일부러 틀려서 답을 얻어 가지 않도록, 힌트는 같은 단계에서 여러 번 틀렸을 때만, 규칙만 보여 준다
+        hint = ""
+        if self.hints and self.method.rule and self.step_wrongs >= HINT_AFTER:
+            hint = "\n힌트: " + self.method.rule
         if moved:
             # 카드를 섞어 버리면 원래 순서를 기억하기 어려우므로, 돌려놓을 순서를 다음 확인 때까지 보여 준다
             self.board.lcd("Wrong! Put back")
-            self.say("카드를 원래대로 돌려놓고 다시 해 보세요\n" + "   ".join(str(card) for card in self.prev))
+            self.say("카드를 원래대로 돌려놓고 다시 해 보세요\n" + "   ".join(str(card) for card in self.prev) + hint)
         else:
             self.board.lcd("Wrong! Try again")
+            if hint:
+                self.say("다시 생각해 보세요" + hint)
         self._sleep(1)
         self.show_guide()
 
@@ -191,6 +202,7 @@ class SortChecker:
         """다음 비교"""
         message = self.step.message
         self.index += 1
+        self.step_wrongs = 0
         if self.index == len(self.steps):
             self.done = True
             return

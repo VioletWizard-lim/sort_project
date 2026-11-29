@@ -28,6 +28,8 @@ def parse_args():
                         help="블루투스로 찾을 보드 이름 (esp32/main.py 의 BOARD_NAME, 기본: sort_board)")
     parser.add_argument("--cards", type=int, default=NUM_CARDS,
                         help=f"카드 장수 (기본: {NUM_CARDS})")
+    parser.add_argument("--no-hints", action="store_true",
+                        help="같은 단계에서 여러 번 틀려도 힌트를 보여 주지 않는다 (평가할 때)")
     parser.add_argument("--font", default=None, help="말풍선에 쓸 한글 글꼴 파일")
     parser.add_argument("--gpu", action="store_true", help="OCR에 GPU 사용")
     return parser.parse_args()
@@ -44,7 +46,7 @@ def main():
     reader = CardReader(gpu=args.gpu)
     view = CameraView(source, reader, board, triggers, stop_event, font_path=args.font)
     checker = SortChecker(view, board, triggers, stop_event, SORTS,
-                          sort=args.sort, num_cards=args.cards)
+                          sort=args.sort, num_cards=args.cards, hints=not args.no_hints)
 
     words = [CONFIRM_WORD, RESTART_WORD] + [word for method in SORTS.values() for word in method.words]
     words += [word for number in range(1, len(SORTS) + 1) for word in number_words(number)]
