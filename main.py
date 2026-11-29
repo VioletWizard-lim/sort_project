@@ -11,7 +11,7 @@ import traceback
 
 from board import Board
 from camera import CameraView, CardReader
-from checker import CONFIRM_WORD, NUM_CARDS, SortChecker, number_words
+from checker import CONFIRM_WORD, NUM_CARDS, RESTART_WORD, SortChecker, number_words
 from sorts import SORTS
 from speech import KeywordListener
 
@@ -46,7 +46,7 @@ def main():
     checker = SortChecker(view, board, triggers, stop_event, SORTS,
                           sort=args.sort, num_cards=args.cards)
 
-    words = [CONFIRM_WORD] + [word for method in SORTS.values() for word in method.words]
+    words = [CONFIRM_WORD, RESTART_WORD] + [word for method in SORTS.values() for word in method.words]
     words += [word for number in range(1, len(SORTS) + 1) for word in number_words(number)]
     listener = KeywordListener(words, triggers, stop_event)
     view.listener = listener

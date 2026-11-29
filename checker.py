@@ -11,6 +11,7 @@ from sorts import apply
 
 NUM_CARDS = 8
 CONFIRM_WORD = "확인"
+RESTART_WORD = "다시"
 
 
 def number_words(number):
@@ -46,7 +47,8 @@ class SortChecker:
         self.triggers = triggers    # ("key", 글자) / ("word", 알아들은 말) 이 들어오는 큐
         self.stop_event = stop_event
         self.sorts = list(sorts.values())  # 고를 수 있는 정렬 방법 (숫자키 1부터)
-        self.method = sorts[sort] if sort else None  # 고른 정렬 방법
+        self.preset = sorts[sort] if sort else None  # --sort 로 미리 정한 정렬 (다시 할 때도 그대로)
+        self.method = self.preset    # 고른 정렬 방법
         self.num_cards = num_cards
 
         self.card_list = []   # 카드목록: 처음 등록한 카드들
@@ -138,6 +140,7 @@ class SortChecker:
 
     def register_cards(self):
         """처음 카드 등록"""
+        self.card_list = []  # 다시 할 때 예전 카드만 받아들이지 않도록 비운다
         self.board.lcd("Set Cards", "SPACE or VOICE")
         while True:
             self.say("카드를 놓아 주세요\n다 놓았으면 스페이스바를 누르거나 '확인'이라고 말해 주세요")
@@ -158,8 +161,8 @@ class SortChecker:
         self.done = False
         if self.steps:
             self.show_guide()
-        else:
-            self.celebrate()
+        else:  # 처음부터 정렬되어 있어서 할 일이 없음
+            self.done = True
 
     # ---------- 단계 확인 ----------
 
@@ -189,7 +192,7 @@ class SortChecker:
         message = self.step.message
         self.index += 1
         if self.index == len(self.steps):
-            self.celebrate()
+            self.done = True
             return
         if message:
             self.say(message, 2)
@@ -223,10 +226,15 @@ class SortChecker:
             self.handle_wrong()
 
     def celebrate(self):
-        """정렬 완료: LCD에 결과를 띄우고 LED를 무지개색으로 계속 바꾼다."""
-        self.done = True
+        """정렬 완료: LCD에 결과를 띄우고, 다시 하자고 할 때까지 LED를 무지개색으로 바꾼다."""
         self.board.lcd("SORTED!!", f"C: {self.index} W: {self.wrongs}")
-        self.say("정렬 완료!", 3)
+        self.say("정렬 완료!\n다시 하려면 스페이스바를 누르거나 '다시'라고 말해 주세요")
+        restart = (("key", " "), ("word", CONFIRM_WORD), ("word", RESTART_WORD))
+        while True:  # 이전에 쌓인 신호는 버린다
+            try:
+                self.triggers.get_nowait()
+            except queue.Empty:
+                break
         r = g = b = 0
         while True:
             self.board.rgb((r, g, b))
@@ -234,17 +242,28 @@ class SortChecker:
             r = 0 if r >= 255 else r
             g = 0 if g >= 255 else g
             b = 0 if b >= 255 else b
-            self._sleep(0.1)
+            if self.stop_event.is_set():
+                raise Stopped
+            try:
+                if self.triggers.get(timeout=0.1) in restart:
+                    break
+            except queue.Empty:
+                pass
+        self.board.rgb(OFF)
+        self.say("처음부터 다시 해요!", 2)
 
     # ---------- 초록 깃발 ----------
 
     def run(self):
         try:
-            self.board.rgb(OFF)
-            self.choose_sort()
-            self.register_cards()
-            while not self.done:
-                self.wait_trigger()
-                self.check(self.read_cards())
+            while True:  # 정렬이 끝나면 처음(정렬 고르기)으로 돌아간다
+                self.board.rgb(OFF)
+                self.method = self.preset
+                self.choose_sort()
+                self.register_cards()
+                while not self.done:
+                    self.wait_trigger()
+                    self.check(self.read_cards())
+                self.celebrate()
         except Stopped:
             pass
