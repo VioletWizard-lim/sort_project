@@ -117,6 +117,7 @@ python main.py --port COM3          # 아두이노 포트 직접 지정 (맥/리
 python main.py --port none          # 아두이노 없이 실행
 python main.py --cards 6            # 카드 장수 바꾸기 (기본 8장)
 python main.py --no-hints           # 힌트 끄기 (평가할 때)
+python main.py --window-size 0.7    # 카메라 창 크기 (기본 0.5: 화면 가로·세로의 절반 = 화면의 1/4, 정중앙)
 python main.py --camera http://192.168.0.10:8080/video   # 휴대폰 카메라 앱(IP Webcam 등)
 ```
 

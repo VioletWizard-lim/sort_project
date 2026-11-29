@@ -77,8 +77,35 @@ def _wrap(draw, message, font, max_width):
     return lines
 
 
+def screen_size():
+    """모니터 해상도 (가로, 세로). 알 수 없으면 None."""
+    try:  # 윈도우
+        import ctypes
+        user32 = ctypes.windll.user32
+        return user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+    except Exception:
+        pass
+    try:  # 그 밖의 운영체제
+        import tkinter
+        root = tkinter.Tk()
+        root.withdraw()
+        size = root.winfo_screenwidth(), root.winfo_screenheight()
+        root.destroy()
+        return size
+    except Exception:
+        return None
+
+
+def window_rect(screen, frame, fraction):
+    """화면 가로·세로의 fraction 만큼 되는 칸 안에 영상 비율을 지켜 넣고, 정중앙에 둔다. (x, y, 가로, 세로)"""
+    (screen_w, screen_h), (frame_w, frame_h) = screen, frame
+    scale = min(screen_w * fraction / frame_w, screen_h * fraction / frame_h)
+    width, height = int(frame_w * scale), int(frame_h * scale)
+    return (screen_w - width) // 2, (screen_h - height) // 2, width, height
+
+
 class CameraView:
-    def __init__(self, source, reader, board, triggers, stop_event, font_path=None):
+    def __init__(self, source, reader, board, triggers, stop_event, font_path=None, window_size=0.5):
         self.cap = cv2.VideoCapture(source)
         if not self.cap.isOpened():
             raise RuntimeError(f"카메라를 열 수 없습니다: {source}")
@@ -94,6 +121,7 @@ class CameraView:
         self._message = ""
         self._reading = False
         self.listener = None  # 음성 인식 (마이크 소리 크기를 그릴 때 쓴다)
+        self.window_size = window_size  # 창 크기: 화면 가로·세로의 몇 배인지 (0 이면 그대로)
 
     def say(self, message):
         self._message = message
@@ -181,8 +209,18 @@ class CameraView:
 
     # ---------- 메인 반복 (메인 스레드에서 실행) ----------
 
+    def _place_window(self, frame):
+        """창을 화면 크기에 맞춰 키우고 정중앙에 둔다."""
+        screen = screen_size() if self.window_size else None
+        if not screen:
+            return
+        x, y, width, height = window_rect(screen, frame.shape[1::-1], self.window_size)
+        cv2.resizeWindow(WINDOW, width, height)
+        cv2.moveWindow(WINDOW, x, y)
+
     def run(self):
         cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
+        placed = False
         try:
             while not self.stop_event.is_set():
                 ok, frame = self.cap.read()
@@ -193,6 +231,9 @@ class CameraView:
                 with self._lock:
                     self._frame = frame
                 cv2.imshow(WINDOW, self._draw(frame.copy()))
+                if not placed:  # 첫 화면의 크기를 보고 한 번만 정한다
+                    self._place_window(frame)
+                    placed = True
 
                 key = cv2.waitKey(1) & 0xFF
                 if key in (27, ord("q")):

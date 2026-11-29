@@ -30,6 +30,8 @@ def parse_args():
                         help=f"카드 장수 (기본: {NUM_CARDS})")
     parser.add_argument("--no-hints", action="store_true",
                         help="같은 단계에서 여러 번 틀려도 힌트를 보여 주지 않는다 (평가할 때)")
+    parser.add_argument("--window-size", type=float, default=0.5,
+                        help="카메라 창 크기: 화면 가로·세로의 몇 배인지 (기본 0.5 = 화면의 1/4, 0 이면 영상 크기 그대로)")
     parser.add_argument("--font", default=None, help="말풍선에 쓸 한글 글꼴 파일")
     parser.add_argument("--gpu", action="store_true", help="OCR에 GPU 사용")
     return parser.parse_args()
@@ -44,7 +46,8 @@ def main():
 
     board = Board(args.port, ble_name=args.board_name)
     reader = CardReader(gpu=args.gpu)
-    view = CameraView(source, reader, board, triggers, stop_event, font_path=args.font)
+    view = CameraView(source, reader, board, triggers, stop_event, font_path=args.font,
+                      window_size=args.window_size)
     checker = SortChecker(view, board, triggers, stop_event, SORTS,
                           sort=args.sort, num_cards=args.cards, hints=not args.no_hints)
 
