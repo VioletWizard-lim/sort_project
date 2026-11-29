@@ -12,6 +12,10 @@ import numpy as np
 
 QUIT_WORD = "종료"  # 이 말을 들으면 프로그램을 끝낸다 (ESC 키와 같다)
 
+# 마이크 민감도: (말소리로 볼 소음의 배수, 말소리로 볼 가장 작은 소리 크기)
+# 1 낮음(시끄러운 교실), 2 보통, 3 높음(조용한데 목소리가 작을 때)
+SENSITIVITY = {1: (2.5, 60), 2: (2.0, 40), 3: (1.6, 25)}
+
 SAMPLE_RATE = 16000
 BLOCK = SAMPLE_RATE // 10   # 0.1초씩 소리를 받는다
 LANGUAGE = "ko-KR"
@@ -34,7 +38,7 @@ class VoiceDetector:
     소음보다 충분히 큰 소리가 나면 말이 시작된 것으로 본다.
     """
 
-    def __init__(self, start_ratio=2.5, min_level=60, history_blocks=30, warmup_blocks=5,
+    def __init__(self, start_ratio=2.0, min_level=40, history_blocks=30, warmup_blocks=5,
                  preroll_blocks=3, silence_blocks=6, min_voiced_blocks=2, max_blocks=50):
         self.start_ratio = start_ratio            # 소음의 몇 배 이상이면 말소리로 볼지
         self.min_level = min_level                # 아주 조용한 곳에서도 이 크기는 넘어야 말소리
@@ -92,7 +96,7 @@ class VoiceDetector:
         return amplify(np.concatenate(segment)).tobytes()
 
 
-def amplify(samples, target_peak=20000, max_gain=10.0):
+def amplify(samples, target_peak=20000, max_gain=20.0):
     """작게 녹음된 말소리를 키운다. (노트북 내장 마이크는 소리가 작게 들어오는 경우가 많다)"""
     peak = int(np.max(np.abs(samples.astype(np.int32)))) or 1
     gain = min(max_gain, target_peak / peak)
@@ -102,12 +106,14 @@ def amplify(samples, target_peak=20000, max_gain=10.0):
 
 
 class KeywordListener(threading.Thread):
-    def __init__(self, words, triggers, stop_event):
+    def __init__(self, words, triggers, stop_event, sensitivity=2):
         super().__init__(daemon=True)
         self.words = sorted(set(words) | {QUIT_WORD}, key=len, reverse=True)  # 긴 말부터 찾는다
         self.triggers = triggers
         self.stop_event = stop_event
-        self.detector = VoiceDetector()  # 카메라 창이 마이크 소리 크기를 그릴 때 읽는다
+        start_ratio, min_level = SENSITIVITY[sensitivity]
+        # 카메라 창이 마이크 소리 크기를 그릴 때도 읽는다
+        self.detector = VoiceDetector(start_ratio=start_ratio, min_level=min_level)
         self.active = False              # 마이크가 켜져 있는지
 
     def run(self):

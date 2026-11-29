@@ -76,6 +76,28 @@ class VoiceDetectorTest(unittest.TestCase):
         self.assertEqual(len(run(VoiceDetector(), sound)), 1)
 
 
+class SensitivityTest(unittest.TestCase):
+    QUIET_VOICE = blocks(30, 10) + blocks(70, 6) + blocks(30, 10)       # 소음 30, 작은 목소리 70
+    WHISPER = blocks(30, 10) + blocks(55, 6) + blocks(30, 10)           # 소음 30, 속삭임 55
+
+    def detector(self, level):
+        listener = KeywordListener([], queue.Queue(), threading.Event(), sensitivity=level)
+        return listener.detector
+
+    def test_default_catches_a_quiet_voice(self):
+        self.assertEqual(len(run(self.detector(2), self.QUIET_VOICE)), 1)
+
+    def test_low_sensitivity_ignores_it(self):
+        self.assertEqual(run(self.detector(1), self.QUIET_VOICE), [])
+
+    def test_high_sensitivity_catches_a_whisper(self):
+        self.assertEqual(run(self.detector(2), self.WHISPER), [])
+        self.assertEqual(len(run(self.detector(3), self.WHISPER)), 1)
+
+    def test_high_sensitivity_still_ignores_steady_noise(self):
+        self.assertEqual(run(self.detector(3), blocks(30, 60)), [])
+
+
 class AmplifyTest(unittest.TestCase):
     def test_quiet_speech_is_made_louder(self):
         quiet = np.array([0, 1000, -2000, 500], dtype=np.int16)
@@ -87,7 +109,7 @@ class AmplifyTest(unittest.TestCase):
 
     def test_gain_is_limited(self):
         tiny = np.array([0, 10, -10], dtype=np.int16)
-        self.assertEqual(int(np.max(np.abs(amplify(tiny)))), 100)
+        self.assertEqual(int(np.max(np.abs(amplify(tiny)))), 200)
 
 
 class FakeSR:
