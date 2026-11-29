@@ -118,6 +118,8 @@ class CameraView:
         self._lock = threading.Lock()
         self._frame = None
         self._boxes = []
+        self._focus = []   # 노란 상자로 표시할 카드 숫자
+        self._area = []    # 하늘색 테두리로 묶을 카드 숫자
         self._message = ""
         self._reading = False
         self.listener = None  # 음성 인식 (마이크 소리 크기를 그릴 때 쓴다)
@@ -125,6 +127,11 @@ class CameraView:
 
     def say(self, message):
         self._message = message
+
+    def highlight(self, focus, area):
+        """카메라 창에 표시할 카드 숫자들. focus: 노란 굵은 상자, area: 하늘색 테두리로 묶을 카드들"""
+        self._focus = [str(value) for value in focus]
+        self._area = [str(value) for value in area]
 
     def read_text(self, expected=None):
         """지금 화면의 글자를 읽어 [(글자, 왼쪽 x 좌표), ...] 로 돌려준다. expected: 보여야 할 카드 장수"""
@@ -149,6 +156,7 @@ class CameraView:
             x, y = pts[0]
             cv2.putText(image, text, (int(x), int(y) - 8),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 0), 2)
+        self._draw_highlight(image)
 
         h, w = image.shape[:2]
         # LCD
@@ -169,6 +177,27 @@ class CameraView:
         if self._message and self.font is not None:
             image = self._draw_bubble(image, self._message)
         return image
+
+    def _card_rects(self, values):
+        """마지막으로 읽은 글자 상자 중 values 숫자인 것들의 (x0, y0, x1, y1)"""
+        rects = []
+        for box, text, _ in self._boxes:
+            if text in values:
+                xs, ys = [p[0] for p in box], [p[1] for p in box]
+                rects.append((int(min(xs)), int(min(ys)), int(max(xs)), int(max(ys))))
+        return rects
+
+    def _draw_highlight(self, image):
+        """비교할 카드는 노란 굵은 상자, 살펴볼 범위는 하늘색 테두리로 표시한다. (BGR 색)"""
+        area = self._card_rects(self._area)
+        if area:
+            pad = 14
+            x0, y0 = min(r[0] for r in area) - pad, min(r[1] for r in area) - pad
+            x1, y1 = max(r[2] for r in area) + pad, max(r[3] for r in area) + pad
+            cv2.rectangle(image, (x0, y0), (x1, y1), (255, 200, 80), 2)
+        for x0, y0, x1, y1 in self._card_rects(self._focus):
+            pad = 8
+            cv2.rectangle(image, (x0 - pad, y0 - pad), (x1 + pad, y1 + pad), (0, 220, 255), 4)
 
     def _draw_mic(self, image):
         """마이크 소리 크기 막대. 흰 선(말소리 기준)을 넘으면 초록색이 되고 말소리로 받아들인다."""

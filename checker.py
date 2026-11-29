@@ -144,6 +144,7 @@ class SortChecker:
     def register_cards(self):
         """처음 카드 등록"""
         self.card_list = []  # 다시 할 때 예전 카드만 받아들이지 않도록 비운다
+        self.view.highlight([], [])
         self.board.lcd("Set Cards", "SPACE or VOICE")
         while True:
             self.say("카드를 놓아 주세요\n다 놓았으면 스페이스바를 누르거나 '확인'이라고 말해 주세요")
@@ -171,7 +172,11 @@ class SortChecker:
     # ---------- 단계 확인 ----------
 
     def show_guide(self):
-        """LCD 안내: 지금 비교할 두 카드를 보여준다. (정렬이 따로 정한 안내가 있으면 그것을)"""
+        """LCD 안내: 지금 비교할 두 카드를 보여준다. (정렬이 따로 정한 안내가 있으면 그것을)
+        카메라 창에도 그 카드들을 표시한다. 위치 대신 숫자로 넘겨서, 카드가 섞여 있어도 그 카드를 찾아 표시한다."""
+        step = self.step
+        focus = step.focus if step.focus is not None else (step.a, step.b)
+        self.view.highlight([self.prev[k] for k in focus], [self.prev[k] for k in step.area])
         if self.step.lcd:
             self.board.lcd(*self.step.lcd)
             return
@@ -239,6 +244,7 @@ class SortChecker:
 
     def celebrate(self):
         """정렬 완료: LCD에 결과를 띄우고, 다시 하자고 할 때까지 LED를 무지개색으로 바꾼다."""
+        self.view.highlight([], [])
         self.board.lcd("SORTED!!", f"C: {self.index} W: {self.wrongs}")
         self.say("정렬 완료!\n다시 하려면 스페이스바를 누르거나 '다시'라고 말해 주세요")
         restart = (("key", " "), ("word", CONFIRM_WORD), ("word", RESTART_WORD))

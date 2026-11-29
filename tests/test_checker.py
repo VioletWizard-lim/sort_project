@@ -25,6 +25,9 @@ class FakeView:
     def read_text(self, expected=None):
         return []
 
+    def highlight(self, focus, area):
+        self.focus, self.area = list(focus), list(area)
+
 
 class FakeBoard:
     def __init__(self):
@@ -225,6 +228,34 @@ class InsertionSortTest(unittest.TestCase):
     def test_fits_on_the_lcd(self):
         for step in insertion_sort([300, 299, 1, 250, 9, 8, 7, 6, 5, 4, 3, 2, 1, 100, 200, 150]):
             self.assertTrue(all(len(line) <= 16 for line in step.lcd))
+
+
+class HighlightTest(unittest.TestCase):
+    def test_bubble_marks_the_two_cards_to_compare(self):
+        checker = make_checker([5, 2, 8, 1])
+        self.assertEqual((checker.view.focus, checker.view.area), ([5, 2], []))
+        checker.check([2, 5, 8, 1])
+        self.assertEqual((checker.view.focus, checker.view.area), ([5, 8], []))
+
+    def test_selection_marks_the_place_and_the_search_range_not_the_answer(self):
+        checker = make_checker([5, 2, 8, 1], "selection")
+        self.assertEqual((checker.view.focus, checker.view.area), ([5], [5, 2, 8, 1]))
+        checker.check([1, 2, 8, 5])
+        self.assertEqual((checker.view.focus, checker.view.area), ([2], [2, 8, 5]))
+
+    def test_insertion_marks_the_card_and_the_sorted_part_not_the_place(self):
+        checker = make_checker([2, 5, 7, 3], "insertion")
+        checker.check([2, 5, 7, 3])
+        checker.check([2, 5, 7, 3])
+        self.assertEqual((checker.view.focus, checker.view.area), ([3], [2, 5, 7]))
+
+    def test_cleared_when_finished(self):
+        checker = SortChecker(FakeView(), FakeBoard(), queue.Queue(), threading.Event(), SORTS, sort="bubble")
+        checker._sleep = lambda secs: None
+        checker.view.highlight([1], [2])
+        threading.Timer(0.2, lambda: checker.triggers.put(("key", " "))).start()
+        checker.celebrate()
+        self.assertEqual((checker.view.focus, checker.view.area), ([], []))
 
 
 class HintTest(unittest.TestCase):
