@@ -10,6 +10,8 @@ message 가 있으면 그 단계를 통과한 뒤에 말풍선으로 보여준�
 lcd 를 주면 LCD 안내를 그 두 줄로 바꾼다. (기본은 'Pos a <-> b' 와 두 카드. 선택 정렬처럼
 바꿀 위치를 알려 주면 정답이 드러나는 정렬에서 쓴다)
 hint 는 바꿔야 하는데 그대로 뒀을 때 할 말이다. (기본: '바꿔야 돼요!')
+focus, area 는 카메라 창에서 표시할 카드 위치다. focus 는 노란 굵은 상자(기본: a, b),
+area 는 하늘색 테두리로 묶을 범위다. 정답 위치(b)가 드러나지 않게 정렬마다 고른다.
 
 새 정렬을 추가하려면 같은 모양의 함수를 만들고 SORTS 에 SortMethod 로 등록하면 된다.
 SORTS 에 넣은 순서대로 키보드 숫자 1, 2, 3 ... 이 붙는다.
@@ -26,6 +28,8 @@ class Step:
     lcd: tuple = None
     hint: str = None
     move: bool = False
+    focus: tuple = None
+    area: tuple = ()
 
 
 @dataclass
@@ -34,6 +38,7 @@ class SortMethod:
     lcd_name: str      # LCD에 보여줄 영어 이름 (LCD는 한글을 못 쓴다)
     words: tuple       # 말로 고를 때 알아들을 말
     make_steps: object  # 카드 리스트 -> Step 리스트
+    rule: str = ""      # 같은 단계에서 두 번 이상 틀렸을 때 보여 줄 규칙 (정답은 알려 주지 않는다)
 
 
 def apply(cards, step):
@@ -79,7 +84,8 @@ def selection_sort(cards):
         step = Step(i, smallest, smallest != i,
                     message=f"{i + 1}번째 자리 완성!",
                     lcd=(f"Select pos {i + 1}", f"min of {i + 1}-{n}"),
-                    hint="더 작은 카드가 있어요!")
+                    hint="더 작은 카드가 있어요!",
+                    focus=(i,), area=tuple(range(i, n)))  # 채울 자리와 찾을 범위
         steps.append(step)
         arr = apply(arr, step)
     return steps
@@ -96,14 +102,18 @@ def insertion_sort(cards):
         step = Step(i, place, place != i, move=True,
                     message=f"앞의 {i + 1}장 정렬 완료!",
                     lcd=(f"Insert card {i + 1}", f"value {arr[i]}"),
-                    hint="더 앞으로 가야 해요!")
+                    hint="더 앞으로 가야 해요!",
+                    focus=(i,), area=tuple(range(i)))  # 넣을 카드와 넣을 곳이 있는 앞쪽 카드들
         steps.append(step)
         arr = apply(arr, step)
     return steps
 
 
 SORTS = {
-    "bubble": SortMethod("버블 정렬", "Bubble", ("버블", "거품", "bubble"), bubble_sort),
-    "selection": SortMethod("선택 정렬", "Select", ("선택", "selection"), selection_sort),
-    "insertion": SortMethod("삽입 정렬", "Insert", ("삽입", "insertion"), insertion_sort),
+    "bubble": SortMethod("버블 정렬", "Bubble", ("버블", "거품", "bubble"), bubble_sort,
+                         rule="왼쪽 카드가 오른쪽 카드보다 크면 두 카드를 바꿔요"),
+    "selection": SortMethod("선택 정렬", "Select", ("선택", "selection"), selection_sort,
+                            rule="남은 카드 중 가장 작은 카드를 찾아 이 자리로 가져와요"),
+    "insertion": SortMethod("삽입 정렬", "Insert", ("삽입", "insertion"), insertion_sort,
+                            rule="이 카드를 빼서, 자기보다 큰 카드들 바로 앞에 끼워 넣어요"),
 }

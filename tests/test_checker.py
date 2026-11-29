@@ -25,6 +25,9 @@ class FakeView:
     def read_text(self, expected=None):
         return []
 
+    def highlight(self, focus, area):
+        self.focus, self.area = list(focus), list(area)
+
 
 class FakeBoard:
     def __init__(self):
@@ -225,6 +228,83 @@ class InsertionSortTest(unittest.TestCase):
     def test_fits_on_the_lcd(self):
         for step in insertion_sort([300, 299, 1, 250, 9, 8, 7, 6, 5, 4, 3, 2, 1, 100, 200, 150]):
             self.assertTrue(all(len(line) <= 16 for line in step.lcd))
+
+
+class HighlightTest(unittest.TestCase):
+    def test_bubble_marks_the_two_cards_to_compare(self):
+        checker = make_checker([5, 2, 8, 1])
+        self.assertEqual((checker.view.focus, checker.view.area), ([5, 2], []))
+        checker.check([2, 5, 8, 1])
+        self.assertEqual((checker.view.focus, checker.view.area), ([5, 8], []))
+
+    def test_selection_marks_the_place_and_the_search_range_not_the_answer(self):
+        checker = make_checker([5, 2, 8, 1], "selection")
+        self.assertEqual((checker.view.focus, checker.view.area), ([5], [5, 2, 8, 1]))
+        checker.check([1, 2, 8, 5])
+        self.assertEqual((checker.view.focus, checker.view.area), ([2], [2, 8, 5]))
+
+    def test_insertion_marks_the_card_and_the_sorted_part_not_the_place(self):
+        checker = make_checker([2, 5, 7, 3], "insertion")
+        checker.check([2, 5, 7, 3])
+        checker.check([2, 5, 7, 3])
+        self.assertEqual((checker.view.focus, checker.view.area), ([3], [2, 5, 7]))
+
+    def test_cleared_when_finished(self):
+        checker = SortChecker(FakeView(), FakeBoard(), queue.Queue(), threading.Event(), SORTS, sort="bubble")
+        checker._sleep = lambda secs: None
+        checker.view.highlight([1], [2])
+        threading.Timer(0.2, lambda: checker.triggers.put(("key", " "))).start()
+        checker.celebrate()
+        self.assertEqual((checker.view.focus, checker.view.area), ([], []))
+
+
+class HintTest(unittest.TestCase):
+    RULE = "왼쪽 카드가 오른쪽 카드보다 크면 두 카드를 바꿔요"
+
+    def hints_shown(self, checker):
+        return [m for m in checker.view.messages if "힌트:" in m]
+
+    def test_no_hint_on_the_first_mistake(self):
+        checker = make_checker([3, 1, 2])
+        checker.check([3, 1, 2])
+        self.assertEqual(self.hints_shown(checker), [])
+
+    def test_rule_shown_from_the_second_mistake_on_the_same_step(self):
+        checker = make_checker([3, 1, 2])
+        checker.check([3, 1, 2])
+        checker.check([3, 1, 2])
+        self.assertEqual(self.hints_shown(checker), ["다시 생각해 보세요\n힌트: " + self.RULE])
+
+    def test_hint_never_names_the_cards(self):
+        checker = make_checker([3, 1, 2], "selection")
+        for _ in range(3):
+            checker.check([3, 1, 2])
+        for hint in self.hints_shown(checker):
+            self.assertNotIn("1", hint.split("힌트:")[1])
+
+    def test_hint_added_below_the_put_back_order(self):
+        checker = make_checker([3, 1, 2])
+        checker.check([2, 3, 1])
+        checker.check([2, 1, 3])
+        self.assertEqual(self.hints_shown(checker)[-1],
+                         "카드를 원래대로 돌려놓고 다시 해 보세요\n3   1   2\n힌트: " + self.RULE)
+
+    def test_count_starts_over_on_the_next_step(self):
+        checker = make_checker([3, 1, 2])
+        checker.check([3, 1, 2])
+        checker.check([1, 3, 2])     # 정답, 다음 단계
+        checker.check([1, 3, 2])     # 다음 단계에서 처음 틀림
+        self.assertEqual(self.hints_shown(checker), [])
+
+    def test_hints_can_be_turned_off(self):
+        checker = SortChecker(FakeView(), FakeBoard(), queue.Queue(), threading.Event(),
+                              SORTS, sort="bubble", num_cards=3, hints=False)
+        checker._sleep = lambda secs: None
+        checker.start([3, 1, 2])
+        for _ in range(3):
+            checker.check([3, 1, 2])
+        self.assertEqual(self.hints_shown(checker), [])
+        self.assertEqual(checker.wrongs, 3)
 
 
 class RestartTest(unittest.TestCase):
