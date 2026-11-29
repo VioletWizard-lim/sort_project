@@ -1,6 +1,8 @@
-"""설정 창: 프로그램을 켜면 먼저 떠서 정렬 방법, 보드 연결, 마이크 민감도 등을 고른다.
+"""시작 화면과 설정 창.
 
-고른 값은 settings.json 에 저장되어 다음에 켤 때 그대로 나온다.
+프로그램을 켜면 시작 화면이 먼저 뜬다: [카메라 실행] [설정] [종료]
+[설정]에서 정렬 방법, 보드 연결, 마이크 민감도 등을 고르고 [저장]하면 settings.json 에 저장되어
+다음에 켤 때 그대로 나온다.
 (컴퓨터마다 따로 저장하며 git 에는 올리지 않는다. 코드를 업데이트해도 지워지지 않는다)
 명령창에서 붙인 옵션(--port ble 등)은 저장된 값보다 먼저 적용되어 설정 창에 미리 채워진다.
 """
@@ -54,24 +56,45 @@ def available_ports():
         return []
 
 
-def ask(settings, sorts, ports=()):
-    """설정 창을 띄운다. [시작]을 누르면 고른 설정을, 창을 닫거나 [취소]를 누르면 None 을 돌려준다.
-    sorts: {"bubble": SortMethod, ...}, ports: [(포트 이름, 설명), ...]"""
-    import tkinter as tk
+def summary(settings, sorts):
+    """시작 화면에 보여 줄 지금 설정 두 줄"""
+    sort = sorts[settings["sort"]].name if settings["sort"] in sorts else ASK_SORT
+    port = PORT_CHOICES.get(settings["port"], str(settings["port"])).split(" (")[0]
+    sensitivity = SENSITIVITY_CHOICES.get(settings["mic_sensitivity"], "").split(" (")[0]
+    return (f"정렬: {sort} · 카드 {settings['cards']}장 · 카메라 {settings['camera']}\n"
+            f"보드: {port} · 마이크: {sensitivity} · 힌트: {'켜짐' if settings['hints'] else '꺼짐'}")
+
+
+def _use_korean_font(root):
     from tkinter import font as tkfont
     from tkinter import ttk
-
-    root = tk.Tk()
-    root.title("카드 정렬 확인 - 설정")
-    root.resizable(False, False)
-    style = ttk.Style(root)
     for font_name in ("Malgun Gothic", "Apple SD Gothic Neo", "NanumGothic", "WenQuanYi Zen Hei"):
         if font_name in tkfont.families(root):
             root.option_add("*Font", (font_name, 11))
-            style.configure(".", font=(font_name, 11))
-            break
+            ttk.Style(root).configure(".", font=(font_name, 11))
+            return
 
-    frame = ttk.Frame(root, padding=20)
+
+def _center(window, parent=None):
+    """창을 화면(또는 parent 창) 가운데에 둔다."""
+    window.update_idletasks()
+    if parent is None:
+        x = (window.winfo_screenwidth() - window.winfo_reqwidth()) // 2
+        y = (window.winfo_screenheight() - window.winfo_reqheight()) // 3
+    else:
+        x = parent.winfo_rootx() + (parent.winfo_width() - window.winfo_reqwidth()) // 2
+        y = parent.winfo_rooty() + 20
+    window.geometry(f"+{max(0, x)}+{max(0, y)}")
+
+
+def _form(window, settings, sorts, ports, on_save):
+    """window 안에 설정 항목들을 만든다. [저장]을 누르면 on_save(고른 설정)을 부르고 창을 닫는다."""
+    import tkinter as tk
+    from tkinter import ttk
+
+    window.title("설정")
+    window.resizable(False, False)
+    frame = ttk.Frame(window, padding=20)
     frame.grid()
     row = 0
 
@@ -151,14 +174,12 @@ def ask(settings, sorts, ports=()):
     show_size()
     row += 1
 
-    result = {}
-
-    def start(*_):
+    def save_and_close(*_):
         try:
             cards = max(2, min(12, int(cards_var.get())))
         except ValueError:
             cards = DEFAULTS["cards"]
-        result.update({
+        on_save({
             "sort": sort_keys[sort_names.index(sort_var.get())],
             "cards": cards,
             "camera": camera_var.get().strip() or "0",
@@ -168,21 +189,65 @@ def ask(settings, sorts, ports=()):
             "hints": hints_var.get(),
             "window_size": round(size_var.get(), 2),
         })
-        root.destroy()
+        window.destroy()
 
     buttons = ttk.Frame(frame)
     buttons.grid(row=row, column=0, columnspan=2, pady=(18, 0))
-    start_button = ttk.Button(buttons, text="시작", command=start, width=12)
-    start_button.pack(side="left", padx=6)
-    ttk.Button(buttons, text="취소", command=root.destroy, width=12).pack(side="left", padx=6)
+    save_button = ttk.Button(buttons, text="저장", command=save_and_close, width=12)
+    save_button.pack(side="left", padx=6)
+    ttk.Button(buttons, text="취소", command=window.destroy, width=12).pack(side="left", padx=6)
+    save_button.focus_set()
+    window.bind("<Return>", save_and_close)
+    window.bind("<Escape>", lambda _: window.destroy())
+
+
+def launcher(settings, sorts, ports=()):
+    """시작 화면: [카메라 실행] [설정] [종료].
+    [설정]에서 저장하면 settings.json 에 저장하고 시작 화면으로 돌아온다.
+    [카메라 실행]을 누르면 그때의 설정을, [종료]를 누르거나 창을 닫으면 None 을 돌려준다.
+    sorts: {"bubble": SortMethod, ...}, ports: [(포트 이름, 설명), ...]"""
+    import tkinter as tk
+    from tkinter import ttk
+
+    current = dict(settings)
+    root = tk.Tk()
+    root.title("카드 정렬 확인")
+    root.resizable(False, False)
+    _use_korean_font(root)
+
+    frame = ttk.Frame(root, padding=24)
+    frame.grid()
+    ttk.Label(frame, text="카드 정렬 확인", font=(None, 18, "bold")).grid(row=0, column=0, columnspan=3, pady=(0, 10))
+    summary_var = tk.StringVar(value=summary(current, sorts))
+    ttk.Label(frame, textvariable=summary_var, foreground="#444", justify="center") \
+        .grid(row=1, column=0, columnspan=3, pady=(0, 18))
+
+    result = {}
+
+    def run_camera(*_):
+        result.update(current)
+        root.destroy()
+
+    def saved(chosen):
+        current.update(chosen)
+        save(current)
+        summary_var.set(summary(current, sorts))
+
+    def open_settings():
+        window = tk.Toplevel(root)
+        window.transient(root)
+        _form(window, current, sorts, ports, saved)
+        _center(window, root)
+        window.grab_set()  # 설정 창이 열려 있는 동안 시작 화면은 누르지 못하게 한다
+
+    start_button = ttk.Button(frame, text="카메라 실행", command=run_camera, width=14)
+    start_button.grid(row=2, column=0, padx=6, ipady=6)
+    ttk.Button(frame, text="설정", command=open_settings, width=10).grid(row=2, column=1, padx=6, ipady=6)
+    ttk.Button(frame, text="종료", command=root.destroy, width=10).grid(row=2, column=2, padx=6, ipady=6)
     start_button.focus_set()
-    root.bind("<Return>", start)
+    root.bind("<Return>", run_camera)
     root.bind("<Escape>", lambda _: root.destroy())
 
-    # 화면 가운데에 띄운다
-    root.update_idletasks()
-    x = (root.winfo_screenwidth() - root.winfo_reqwidth()) // 2
-    y = (root.winfo_screenheight() - root.winfo_reqheight()) // 3
-    root.geometry(f"+{x}+{y}")
+    _center(root)
     root.mainloop()
     return result or None

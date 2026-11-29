@@ -37,6 +37,14 @@ class LoadSaveTest(unittest.TestCase):
         self.assertNotIn("something_old", loaded)
 
 
+class SummaryTest(unittest.TestCase):
+    def test_summary_lines(self):
+        from sorts import SORTS
+        text = settings.summary(dict(settings.DEFAULTS, sort="selection", port="ble", hints=False), SORTS)
+        self.assertEqual(text, "정렬: 선택 정렬 · 카드 8장 · 카메라 0\n보드: 블루투스만 · 마이크: 보통 · 힌트: 꺼짐")
+        self.assertIn("보드: COM4", settings.summary(dict(settings.DEFAULTS, port="COM4"), SORTS))
+
+
 class ChooseSettingsTest(unittest.TestCase):
     def args(self, **given):
         values = dict(sort=None, camera=None, port=None, board_name=None, cards=None, window_size=None,
@@ -57,24 +65,20 @@ class ChooseSettingsTest(unittest.TestCase):
         config = self.choose({"port": "ble", "hints": True}, self.args(port="none", no_hints=True, cards=5))
         self.assertEqual((config["port"], config["hints"], config["cards"]), ("none", False, 5))
 
-    def test_window_result_is_saved_and_cancel_stops(self):
+    def test_launcher_result_is_used_and_quit_stops(self):
         import main
         chosen = dict(settings.DEFAULTS, sort="bubble")
         with mock.patch.object(settings, "load", return_value=dict(settings.DEFAULTS)), \
-                mock.patch.object(settings, "ask", return_value=chosen), \
-                mock.patch.object(settings, "save") as save:
+                mock.patch.object(settings, "launcher", return_value=chosen):
             self.assertEqual(main.choose_settings(self.args(no_settings_window=False)), chosen)
-            save.assert_called_once_with(chosen)
         with mock.patch.object(settings, "load", return_value=dict(settings.DEFAULTS)), \
-                mock.patch.object(settings, "ask", return_value=None), \
-                mock.patch.object(settings, "save") as save:
+                mock.patch.object(settings, "launcher", return_value=None):
             self.assertIsNone(main.choose_settings(self.args(no_settings_window=False)))
-            save.assert_not_called()
 
     def test_starts_with_saved_settings_when_the_window_cannot_open(self):
         import main
         with mock.patch.object(settings, "load", return_value=dict(settings.DEFAULTS, cards=6)), \
-                mock.patch.object(settings, "ask", side_effect=ImportError("no tkinter")):
+                mock.patch.object(settings, "launcher", side_effect=ImportError("no tkinter")):
             self.assertEqual(main.choose_settings(self.args(no_settings_window=False))["cards"], 6)
 
 

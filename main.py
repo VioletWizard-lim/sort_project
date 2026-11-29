@@ -37,14 +37,14 @@ def parse_args():
     parser.add_argument("--mic-sensitivity", type=int, choices=(1, 2, 3), default=None,
                         help="마이크 민감도: 1 낮음(시끄러운 교실) / 2 보통 / 3 높음(목소리가 작을 때)")
     parser.add_argument("--no-settings-window", action="store_true",
-                        help="설정 창을 띄우지 않고 저장된 설정으로 바로 시작한다")
+                        help="시작 화면을 띄우지 않고 저장된 설정으로 바로 시작한다")
     parser.add_argument("--font", default=None, help="말풍선에 쓸 한글 글꼴 파일")
     parser.add_argument("--gpu", action="store_true", help="OCR에 GPU 사용")
     return parser.parse_args()
 
 
 def choose_settings(args):
-    """저장된 설정에 명령창 옵션을 덮어쓰고, 설정 창에서 확인받는다. 취소하면 None."""
+    """저장된 설정에 명령창 옵션을 덮어쓰고, 시작 화면을 띄운다. [종료]하면 None."""
     config = settings.load()
     overrides = {"sort": args.sort, "camera": args.camera, "port": args.port, "board_name": args.board_name,
                  "cards": args.cards, "window_size": args.window_size, "mic_sensitivity": args.mic_sensitivity}
@@ -54,20 +54,18 @@ def choose_settings(args):
     if args.no_settings_window:
         return config
     try:
-        chosen = settings.ask(config, SORTS, settings.available_ports())
-    except Exception as e:  # tkinter 가 없는 등 설정 창을 띄울 수 없으면 저장된 설정으로 시작한다
-        print(f"[설정] 설정 창을 띄울 수 없어 저장된 설정으로 시작합니다 ({e})")
+        # [설정]에서 저장한 값은 시작 화면이 바로 settings.json 에 저장한다
+        return settings.launcher(config, SORTS, settings.available_ports())
+    except Exception as e:  # tkinter 가 없는 등 시작 화면을 띄울 수 없으면 저장된 설정으로 시작한다
+        print(f"[설정] 시작 화면을 띄울 수 없어 저장된 설정으로 시작합니다 ({e})")
         return config
-    if chosen is not None:
-        settings.save(chosen)
-    return chosen
 
 
 def main():
     args = parse_args()
     config = choose_settings(args)
     if config is None:
-        print("[설정] 취소했습니다.")
+        print("[설정] 종료했습니다.")
         return
     camera = str(config["camera"])
     source = int(camera) if camera.isdigit() else camera
