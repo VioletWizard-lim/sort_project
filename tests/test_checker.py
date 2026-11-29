@@ -227,6 +227,63 @@ class InsertionSortTest(unittest.TestCase):
             self.assertTrue(all(len(line) <= 16 for line in step.lcd))
 
 
+class RestartTest(unittest.TestCase):
+    def make(self, sort=None):
+        checker = SortChecker(FakeView(), FakeBoard(), queue.Queue(), threading.Event(), SORTS, sort=sort)
+        checker._sleep = lambda secs: None
+        return checker
+
+    def test_celebrate_waits_for_restart(self):
+        for event in [("key", " "), ("word", "다시"), ("word", "확인")]:
+            checker = self.make()
+            checker.index, checker.wrongs = 7, 1
+            threading.Timer(0.2, lambda: checker.triggers.put(event)).start()
+            checker.celebrate()
+            self.assertEqual(checker.board.leds[-1], (0, 0, 0), event)
+            self.assertIn("처음부터 다시 해요!", checker.view.messages)
+
+    def test_other_words_do_not_restart(self):
+        checker = self.make()
+        checker.triggers.put(("word", "버블"))
+        threading.Timer(0.3, checker.stop_event.set).start()
+        with self.assertRaises(Stopped):
+            checker.celebrate()
+
+    def test_run_goes_back_to_choosing_a_sort(self):
+        checker = self.make()
+        calls = []
+        checker.choose_sort = lambda: calls.append(("choose", checker.method))
+        checker.register_cards = lambda: setattr(checker, "done", True)
+
+        def celebrate():
+            calls.append("celebrate")
+            if len(calls) == 4:
+                raise Stopped
+        checker.celebrate = celebrate
+        checker.run()
+        self.assertEqual(calls, [("choose", None), "celebrate", ("choose", None), "celebrate"])
+
+    def test_preset_sort_is_kept_when_starting_over(self):
+        checker = self.make(sort="selection")
+        chosen = []
+        checker.choose_sort = lambda: chosen.append(checker.method)
+        checker.register_cards = lambda: setattr(checker, "done", True)
+
+        def celebrate():
+            if len(chosen) == 2:
+                raise Stopped
+        checker.celebrate = celebrate
+        checker.run()
+        self.assertEqual(chosen, [SORTS["selection"], SORTS["selection"]])
+
+    def test_new_cards_can_be_registered(self):
+        checker = make_checker([3, 1, 2])
+        checker.view.read_text = lambda expected: [("9", 0), ("8", 10), ("7", 20)]
+        checker.wait_trigger = lambda: None
+        checker.register_cards()
+        self.assertEqual(checker.card_list, [9, 8, 7])
+
+
 class RegisterTest(unittest.TestCase):
     def test_register_retries_until_all_cards_seen(self):
         checker = SortChecker(FakeView(), FakeBoard(), queue.Queue(), threading.Event(),
