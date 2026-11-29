@@ -7,7 +7,10 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from speech import BLOCK, VoiceDetector, amplify, find_keyword  # noqa: E402
+import queue  # noqa: E402
+import threading  # noqa: E402
+
+from speech import BLOCK, QUIT_WORD, KeywordListener, VoiceDetector, amplify, find_keyword  # noqa: E402
 
 WORDS = ["확인", "버블", "거품"]
 
@@ -85,6 +88,47 @@ class AmplifyTest(unittest.TestCase):
     def test_gain_is_limited(self):
         tiny = np.array([0, 10, -10], dtype=np.int16)
         self.assertEqual(int(np.max(np.abs(amplify(tiny)))), 100)
+
+
+class FakeSR:
+    """speech_recognition 대신: 구글이 text 를 받아 적었다고 치는 가짜"""
+    class UnknownValueError(Exception):
+        pass
+
+    class RequestError(Exception):
+        pass
+
+    @staticmethod
+    def AudioData(*args):
+        return args
+
+
+class FakeRecognizer:
+    def __init__(self, text):
+        self.text = text
+
+    def recognize_google(self, audio, language, show_all):
+        return {"alternative": [{"transcript": self.text}]}
+
+
+class QuitWordTest(unittest.TestCase):
+    def listener(self):
+        return KeywordListener(["확인", "버블"], queue.Queue(), threading.Event())
+
+    def test_saying_quit_stops_the_program(self):
+        listener = self.listener()
+        listener._recognize(FakeRecognizer("이제 종료"), FakeSR, b"")
+        self.assertTrue(listener.stop_event.is_set())
+        self.assertTrue(listener.triggers.empty())
+
+    def test_other_words_still_go_to_the_checker(self):
+        listener = self.listener()
+        listener._recognize(FakeRecognizer("확인"), FakeSR, b"")
+        self.assertFalse(listener.stop_event.is_set())
+        self.assertEqual(listener.triggers.get_nowait(), ("word", "확인"))
+
+    def test_quit_word_is_always_listened_for(self):
+        self.assertIn(QUIT_WORD, self.listener().words)
 
 
 if __name__ == "__main__":

@@ -10,6 +10,8 @@ import threading
 
 import numpy as np
 
+QUIT_WORD = "종료"  # 이 말을 들으면 프로그램을 끝낸다 (ESC 키와 같다)
+
 SAMPLE_RATE = 16000
 BLOCK = SAMPLE_RATE // 10   # 0.1초씩 소리를 받는다
 LANGUAGE = "ko-KR"
@@ -102,7 +104,7 @@ def amplify(samples, target_peak=20000, max_gain=10.0):
 class KeywordListener(threading.Thread):
     def __init__(self, words, triggers, stop_event):
         super().__init__(daemon=True)
-        self.words = sorted(set(words), key=len, reverse=True)  # 긴 말부터 찾는다
+        self.words = sorted(set(words) | {QUIT_WORD}, key=len, reverse=True)  # 긴 말부터 찾는다
         self.triggers = triggers
         self.stop_event = stop_event
         self.detector = VoiceDetector()  # 카메라 창이 마이크 소리 크기를 그릴 때 읽는다
@@ -161,6 +163,10 @@ class KeywordListener(threading.Thread):
         print(f"[음성] 들은 말: {candidates[0]}{others}")
         for text in candidates:
             word = find_keyword(text, self.words)
+            if word == QUIT_WORD:
+                print("[음성] '종료'라고 해서 프로그램을 끝냅니다.")
+                self.stop_event.set()
+                return
             if word:
                 self.triggers.put(("word", word))
                 return

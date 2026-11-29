@@ -4,7 +4,7 @@ Scratch의 카메라 인식 화면 대신 OpenCV 창에 카메라 영상을 띄�
 창에는 인식한 숫자 상자, 말풍선, LCD/LED 상태, 마이크 소리 크기가 함께 표시된다.
     스페이스바  : 확인 (카드 읽기)
     숫자키      : 정렬 방법 고르기
-    q / ESC     : 종료
+    ESC         : 종료 ('종료'라고 말해도 된다)
 """
 import os
 import threading
@@ -13,6 +13,7 @@ import cv2
 import numpy as np
 
 WINDOW = "Sort Cards"
+ESC = 27  # 종료 키. 학생이 실수로 누르기 쉬운 글자 키는 쓰지 않는다
 
 FONT_CANDIDATES = [
     "C:/Windows/Fonts/malgun.ttf",
@@ -171,8 +172,10 @@ class CameraView:
 
         self._draw_mic(image)
 
+        cv2.putText(image, "ESC: quit", (w - 110, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 0, 0), 3)
+        cv2.putText(image, "ESC: quit", (w - 110, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 1)
         if self._reading:
-            cv2.putText(image, "Reading...", (w - 170, 35),
+            cv2.putText(image, "Reading...", (w - 170, 55),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 200, 255), 2)
         if self._message and self.font is not None:
             image = self._draw_bubble(image, self._message)
@@ -254,7 +257,7 @@ class CameraView:
             while not self.stop_event.is_set():
                 ok, frame = self.cap.read()
                 if not ok:
-                    if cv2.waitKey(30) & 0xFF in (27, ord("q")):
+                    if cv2.waitKey(30) & 0xFF == ESC:
                         self.stop_event.set()
                     continue
                 with self._lock:
@@ -265,7 +268,7 @@ class CameraView:
                     placed = True
 
                 key = cv2.waitKey(1) & 0xFF
-                if key in (27, ord("q")):
+                if key == ESC:
                     self.stop_event.set()
                 elif 32 <= key < 127:
                     self.triggers.put(("key", chr(key)))
