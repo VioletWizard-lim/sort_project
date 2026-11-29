@@ -32,6 +32,8 @@ def parse_args():
                         help="같은 단계에서 여러 번 틀려도 힌트를 보여 주지 않는다 (평가할 때)")
     parser.add_argument("--window-size", type=float, default=0.5,
                         help="카메라 창 크기: 화면 가로·세로의 몇 배인지 (기본 0.5 = 화면의 1/4, 0 이면 영상 크기 그대로)")
+    parser.add_argument("--mic-sensitivity", type=int, choices=(1, 2, 3), default=2,
+                        help="마이크 민감도: 1 낮음(시끄러운 교실) / 2 보통 / 3 높음(목소리가 작을 때)")
     parser.add_argument("--font", default=None, help="말풍선에 쓸 한글 글꼴 파일")
     parser.add_argument("--gpu", action="store_true", help="OCR에 GPU 사용")
     return parser.parse_args()
@@ -53,7 +55,7 @@ def main():
 
     words = [CONFIRM_WORD, RESTART_WORD] + [word for method in SORTS.values() for word in method.words]
     words += [word for number in range(1, len(SORTS) + 1) for word in number_words(number)]
-    listener = KeywordListener(words, triggers, stop_event)
+    listener = KeywordListener(words, triggers, stop_event, sensitivity=args.mic_sensitivity)
     view.listener = listener
     listener.start()
 

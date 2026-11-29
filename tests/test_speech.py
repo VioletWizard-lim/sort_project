@@ -7,7 +7,10 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from speech import BLOCK, VoiceDetector, amplify, find_keyword  # noqa: E402
+import queue  # noqa: E402
+import threading  # noqa: E402
+
+from speech import BLOCK, QUIT_WORD, KeywordListener, VoiceDetector, amplify, find_keyword  # noqa: E402
 
 WORDS = ["확인", "버블", "거품"]
 
@@ -73,6 +76,28 @@ class VoiceDetectorTest(unittest.TestCase):
         self.assertEqual(len(run(VoiceDetector(), sound)), 1)
 
 
+class SensitivityTest(unittest.TestCase):
+    QUIET_VOICE = blocks(30, 10) + blocks(70, 6) + blocks(30, 10)       # 소음 30, 작은 목소리 70
+    WHISPER = blocks(30, 10) + blocks(55, 6) + blocks(30, 10)           # 소음 30, 속삭임 55
+
+    def detector(self, level):
+        listener = KeywordListener([], queue.Queue(), threading.Event(), sensitivity=level)
+        return listener.detector
+
+    def test_default_catches_a_quiet_voice(self):
+        self.assertEqual(len(run(self.detector(2), self.QUIET_VOICE)), 1)
+
+    def test_low_sensitivity_ignores_it(self):
+        self.assertEqual(run(self.detector(1), self.QUIET_VOICE), [])
+
+    def test_high_sensitivity_catches_a_whisper(self):
+        self.assertEqual(run(self.detector(2), self.WHISPER), [])
+        self.assertEqual(len(run(self.detector(3), self.WHISPER)), 1)
+
+    def test_high_sensitivity_still_ignores_steady_noise(self):
+        self.assertEqual(run(self.detector(3), blocks(30, 60)), [])
+
+
 class AmplifyTest(unittest.TestCase):
     def test_quiet_speech_is_made_louder(self):
         quiet = np.array([0, 1000, -2000, 500], dtype=np.int16)
@@ -84,7 +109,48 @@ class AmplifyTest(unittest.TestCase):
 
     def test_gain_is_limited(self):
         tiny = np.array([0, 10, -10], dtype=np.int16)
-        self.assertEqual(int(np.max(np.abs(amplify(tiny)))), 100)
+        self.assertEqual(int(np.max(np.abs(amplify(tiny)))), 200)
+
+
+class FakeSR:
+    """speech_recognition 대신: 구글이 text 를 받아 적었다고 치는 가짜"""
+    class UnknownValueError(Exception):
+        pass
+
+    class RequestError(Exception):
+        pass
+
+    @staticmethod
+    def AudioData(*args):
+        return args
+
+
+class FakeRecognizer:
+    def __init__(self, text):
+        self.text = text
+
+    def recognize_google(self, audio, language, show_all):
+        return {"alternative": [{"transcript": self.text}]}
+
+
+class QuitWordTest(unittest.TestCase):
+    def listener(self):
+        return KeywordListener(["확인", "버블"], queue.Queue(), threading.Event())
+
+    def test_saying_quit_stops_the_program(self):
+        listener = self.listener()
+        listener._recognize(FakeRecognizer("이제 종료"), FakeSR, b"")
+        self.assertTrue(listener.stop_event.is_set())
+        self.assertTrue(listener.triggers.empty())
+
+    def test_other_words_still_go_to_the_checker(self):
+        listener = self.listener()
+        listener._recognize(FakeRecognizer("확인"), FakeSR, b"")
+        self.assertFalse(listener.stop_event.is_set())
+        self.assertEqual(listener.triggers.get_nowait(), ("word", "확인"))
+
+    def test_quit_word_is_always_listened_for(self):
+        self.assertIn(QUIT_WORD, self.listener().words)
 
 
 if __name__ == "__main__":
